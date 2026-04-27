@@ -84,3 +84,65 @@ def test_tenant_from_dict():
     with pytest.raises(ValidationError):
         data['rent_pln'] = "1500PLN" # Invalid field
         wrong_tenant = Tenant(**data)
+
+import pytest
+from src.manager import Manager
+
+class DummyEvent:
+    def __init__(self, apartment, solved):
+        self.apartment = apartment
+        self.solved = solved
+
+@pytest.fixture
+def manager_instance():
+    manager = Manager.__new__(Manager)
+    manager.apartments = {"apt_1": True}
+    return manager
+
+def test_generate_apartment_events_report_invalid_key(manager_instance):
+    with pytest.raises(ValueError, match="Apartment key does not exist"):
+        manager_instance.generate_apartment_events_report("invalid_key")
+
+def test_generate_apartment_events_report_logic(manager_instance):
+    event_1 = DummyEvent(apartment="apt_1", solved=False)
+    event_2 = DummyEvent(apartment="apt_1", solved=True)
+    event_3 = DummyEvent(apartment="apt_2", solved=False)
+    
+    manager_instance.apartment_events = [event_1, event_2, event_3]
+    
+    assert manager_instance.generate_apartment_events_report("apt_1") == [event_1]
+    assert manager_instance.generate_apartment_events_report("apt_1", only_unsolved=False) == [event_1, event_2]
+
+class DummySettlement:
+    def __init__(self, month, apartment):
+        self.month = month
+        self.apartment = apartment
+
+    def test_get_settlement_edge_cases(manager_instance):
+        with pytest.raises(ValueError, match="Month must be between 1 and 12"):
+            manager_instance.get_settlement("apt_1", 2023, 15)
+        assert manager_instance.get_settlement("invalid_apt", 2023, 5) is None
+
+    def test_create_tenants_settlements_edge_cases(manager_instance):
+        bad_month_settlement = DummySettlement(month=15, apartment="apt_1")
+        with pytest.raises(ValueError, match="Month must be between 1 and 12"):
+            manager_instance.create_tenants_settlements(bad_month_settlement)
+            
+        bad_apt_settlement = DummySettlement(month=5, apartment="invalid_apt")
+        assert manager_instance.create_tenants_settlements(bad_apt_settlement) is None
+
+    def test_get_debtors_edge_cases(manager_instance):
+        with pytest.raises(ValueError, match="Month must be between 1 and 12"):
+            manager_instance.get_debtors("apt_1", 2023, 15)
+
+
+def test_get_apartment_costs_edge_cases(manager_instance):
+    with pytest.raises(ValueError, match="Month must be between 1 and 12"):
+        manager_instance.get_apartment_costs("apt_1", 2023, 15)
+    assert manager_instance.get_apartment_costs("invalid_apt", 2023, 5) is None
+
+def test_has_any_bills_edge_cases(manager_instance):
+    with pytest.raises(ValueError, match="Month must be between 1 and 12"):
+        manager_instance.has_any_bills("apt_1", 2023, 15)
+    with pytest.raises(ValueError, match="Apartment key does not exist"):
+        manager_instance.has_any_bills("invalid_apt", 2023, 5)
